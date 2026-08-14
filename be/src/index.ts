@@ -1,19 +1,35 @@
 import { WebSocketServer, WebSocket } from "ws";
 const wss = new WebSocketServer({ port: 8088 });
 let UserCount = 0;
-let allsockets: WebSocket[] = [];
+interface User {
+  socket: WebSocket;
+  room: string;
+}
+let allsockets: User[] = [];
 wss.on("connection", (socket) => {
-  allsockets.push(socket);
-  // console.log("user connected!")
-  UserCount = UserCount + 1;
-  console.log("user connected #", UserCount);
-  socket.on("message", async (message) => {
-    console.log("user message is ", message.toString());
-    allsockets.forEach((socket) => {
-      socket.send(message.toString());
-    });
+  socket.on("message", (message: string) => {
+    let parsedMessage = JSON.parse(message);
+    if (parsedMessage.type === "join") {
+      console.log("a user joined room", parsedMessage.payload.roomId);
+      allsockets.push({
+        socket: socket,
+        room: parsedMessage.payload.roomId,
+      });
+    }
+    if (parsedMessage.type === "chat") {
+      console.log("a user is chatting in room ", parsedMessage.payload.roomId);
+      const currentUserRoom = allsockets.find((x) => x.socket == socket)?.room;
+      const usersInRoom = allsockets.filter(
+        (user) => user.room == currentUserRoom,
+      );
+      usersInRoom.forEach((user) => {
+        if (user.socket !== socket) {
+          user.socket.send(parsedMessage.payload.message);
+        }
+      });
+    }
   });
-  socket.on("disconnect", () => {
-    allsockets = allsockets.filter((x) => x != socket);
+  socket.on("close", () => {
+    allsockets = allsockets.filter((user) => user.socket !== socket);
   });
 });
